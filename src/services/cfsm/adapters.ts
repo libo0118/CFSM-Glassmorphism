@@ -11,6 +11,10 @@ import type {
   LatestReportUpdate,
   ProbeValue,
   ProbeValues,
+  SensorFan,
+  SensorPower,
+  SensorsInfo,
+  SensorTemp,
   ServerCollection,
   ServerSystemConfig,
   SiteConfig,
@@ -220,6 +224,63 @@ function isOnline(value: Record<string, unknown>, now: number): boolean {
   return updated !== null && updated <= now + FIVE_MINUTES_MS && now - updated <= FIVE_MINUTES_MS
 }
 
+function sensorsInfoValue(value: unknown): SensorsInfo | undefined {
+  let parsed: unknown = value
+  if (typeof parsed === 'string') {
+    const trimmed = parsed.trim()
+    if (!trimmed) return undefined
+    try {
+      parsed = JSON.parse(trimmed) as unknown
+    } catch {
+      return undefined
+    }
+  }
+  if (!isRecord(parsed)) return undefined
+
+  const cpuTemp = numberValue(parsed.cpu_temp)
+  const temps: SensorTemp[] = Array.isArray(parsed.temps)
+    ? parsed.temps.flatMap((entry, index) => {
+        if (!isRecord(entry)) return []
+        const val = numberValue(entry.value)
+        if (val === null) return []
+        const id = stringValue(entry.id) ?? `temp_${index}`
+        const name = stringValue(entry.name) ?? id
+        return [{ id, name, value: val }]
+      })
+    : []
+  const fans: SensorFan[] = Array.isArray(parsed.fans)
+    ? parsed.fans.flatMap((entry, index) => {
+        if (!isRecord(entry)) return []
+        const rpm = numberValue(entry.rpm)
+        if (rpm === null) return []
+        const id = stringValue(entry.id) ?? `fan_${index}`
+        const name = stringValue(entry.name) ?? id
+        const pwm = numberValue(entry.pwm)
+        return [{ id, name, rpm, ...(pwm !== null ? { pwm } : {}) }]
+      })
+    : []
+  const power: SensorPower[] = Array.isArray(parsed.power)
+    ? parsed.power.flatMap((entry, index) => {
+        if (!isRecord(entry)) return []
+        const watts = numberValue(entry.watts)
+        if (watts === null) return []
+        const id = stringValue(entry.id) ?? `power_${index}`
+        const name = stringValue(entry.name) ?? id
+        return [{ id, name, watts }]
+      })
+    : []
+
+  if (cpuTemp === null && temps.length === 0 && fans.length === 0 && power.length === 0) {
+    return undefined
+  }
+  return {
+    cpuTemp: cpuTemp ?? temps[0]?.value ?? null,
+    temps,
+    fans,
+    power,
+  }
+}
+
 function requiredRecord(value: unknown, label: string): Record<string, unknown> {
   if (!isRecord(value)) throw new Error(label + ' response must be an object')
   return value
@@ -322,6 +383,7 @@ export function normalizeServer(
     cpuCores: numberValue(input.cpu_cores),
     cpuInfo: stringValue(input.cpu_info),
     gpus: gpuValues(input.gpu_info),
+    sensors: sensorsInfoValue(input.sensors_info),
     architecture: stringValue(input.arch),
     operatingSystem: stringValue(input.os),
     kernelVersion: stringValue(input.kernel_version),
@@ -477,6 +539,7 @@ export function mergeRealtimeSample(
   if ('cpu_cores' in input) next.cpuCores = normalized.cpuCores
   if ('cpu_info' in input) next.cpuInfo = normalized.cpuInfo
   if ('gpu_info' in input) next.gpus = normalized.gpus
+  if ('sensors_info' in input) next.sensors = normalized.sensors
   if ('arch' in input) next.architecture = normalized.architecture
   if ('os' in input) next.operatingSystem = normalized.operatingSystem
   if ('kernel_version' in input) next.kernelVersion = normalized.kernelVersion
@@ -508,6 +571,7 @@ export function normalizeHistory(value: unknown): HistoryPoint[] {
     const timestamp = numberValue(entry.timestamp)
     if (timestamp === null) return []
     const [load1, load5, load15] = loadValues(entry.load_avg)
+    const sensors = sensorsInfoValue(entry.sensors_info)
 
     return [{
       timestamp,
@@ -529,7 +593,8 @@ export function normalizeHistory(value: unknown): HistoryPoint[] {
       load1,
       load5,
       load15,
-      temperature: numberValue(entry.temperature),
+      temperature: numberValue(entry.temperature) ?? sensors?.cpuTemp ?? null,
+      ...(sensors ? { sensors } : {}),
       latency: probeValues(entry, 'ping'),
       packetLoss: probeValues(entry, 'loss'),
       diskIo: diskIoValue(entry.disk) ?? legacyHistoryDiskIoValue(entry),

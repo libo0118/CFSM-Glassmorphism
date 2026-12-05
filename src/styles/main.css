@@ -3591,6 +3591,92 @@ a {
   padding: 0 12px 12px;
 }
 
+.detail-info-card--thermal {
+  grid-column: 1 / -1;
+}
+
+.detail-thermal-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 12px 12px;
+}
+
+.detail-thermal-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.detail-thermal-group__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.detail-thermal-pills {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.detail-thermal-pill {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: rgb(255 255 255 / 15%);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+:root[data-theme='dark'] .detail-thermal-pill {
+  background: rgb(255 255 255 / 5%);
+}
+
+.detail-thermal-pill__name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-thermal-pill__value {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 4px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.detail-thermal-pill__value em {
+  color: var(--muted);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.detail-thermal-pill.is-ok .detail-thermal-pill__value {
+  color: #10b981;
+}
+
+.detail-thermal-pill.is-warning .detail-thermal-pill__value {
+  color: #f59e0b;
+}
+
+.detail-thermal-pill.is-danger .detail-thermal-pill__value {
+  color: #ef4444;
+}
+
 /*
  * 网络卡的两个小格与其它信息格同源（`.bg-slate-500/5` 覆盖值）。
  * 总流量格额外有一层配额进度背景，对应上游按使用率分级着色的绝对定位条。

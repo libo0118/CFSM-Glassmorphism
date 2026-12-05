@@ -56,19 +56,19 @@ describe('round 7 theme presentation contracts', () => {
     // remainingValue 自 v1.1.7 起是可换算的真实卡片，保留在自定义列表里；重复的 avgCpu 仍只出现一次。
     expect(resolveGeneralCardKeys(settings)).toEqual(['trafficWarnings', 'avgCpu', 'remainingValue'])
     expect(resolveQuickControlKeys(settings)).toEqual(['offline', 'peak'])
-    expect(resolveDetailCardKeys(settings)).toEqual(['cpuUsage', 'connections'])
+    // 自 v1.2.1 起 temperature 已通过 sensors_info 接入，保留在自定义列表中。
+    expect(resolveDetailCardKeys(settings)).toEqual(['cpuUsage', 'temperature', 'connections'])
     // 连接数现在是真实可画的图表卡（`tcp_conn` / `udp_conn` 历史列），不再被当成不支持的 key 丢掉。
     expect(resolveChartFamilies(settings)).toEqual(['pingLoss', 'connections', 'cpu'])
   })
 
   it('aligns chart presets with Komari CHART_DASHBOARD_PRESETS and accepts its Chinese aliases', () => {
     const settings = cloneThemeSettings(DEFAULT_THEME_SETTINGS)
-    // 上游默认七张卡 + 本主题独有的磁盘 IO（没有数据时不出现）。
-    expect(resolveChartFamilies(settings)).toEqual(['cpu', 'memory', 'disk', 'network', 'gpu', 'connections', 'process', 'diskIo'])
+    // 上游默认七张卡 + 磁盘 IO + 硬件传感器三卡（无数据时通过 visibleLoadCards 自动隐藏）。
+    expect(resolveChartFamilies(settings)).toEqual(['cpu', 'memory', 'disk', 'network', 'gpu', 'connections', 'process', 'diskIo', 'temperature', 'fan', 'power'])
     settings.chartDashboardPreset = '自定义'
-    settings.chartDashboardTemplate = '内存\n连接\n磁盘IO\n温度\n内存'
-    // 温度需要 CFSM 历史里没有的列，与重复项一起被丢掉。
-    expect(resolveChartFamilies(settings)).toEqual(['memory', 'connections', 'diskIo'])
+    settings.chartDashboardTemplate = '内存\n连接\n磁盘IO\n温度\n风扇\n功耗\n内存'
+    expect(resolveChartFamilies(settings)).toEqual(['memory', 'connections', 'diskIo', 'temperature', 'fan', 'power'])
   })
 
   it('uses only reliable CFSM limits, expiry dates and normalized metrics for warnings', () => {

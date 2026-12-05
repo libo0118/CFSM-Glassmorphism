@@ -244,19 +244,19 @@ describe('详情指标卡预设对齐 Komari DETAIL_METRIC_CARD_PRESETS', () => 
     return resolveDetailCardKeys(detailSettings(preset))
   }
 
-  it('保持上游顺序，只删掉 CFSM 不提供的 temperature', () => {
+  it('保持上游顺序并支持通过 sensors_info 展示 temperature', () => {
     expect(keysFor('财务')).toEqual(['nodePrice', 'monthlyCost', 'remainingTime', 'remainingValue', 'totalTraffic', 'trafficQuota', 'uptime', 'connections'])
-    expect(keysFor('状态')).toEqual(['cpuUsage', 'memoryUsage', 'diskUsage', 'load', 'uptime', 'processes', 'connections'])
-    expect(keysFor('资源')).toEqual(['cpuUsage', 'gpuUsage', 'memoryUsage', 'swapUsage', 'diskUsage', 'load', 'processes', 'connections', 'uptime', 'uploadSpeed', 'downloadSpeed'])
+    expect(keysFor('状态')).toEqual(['cpuUsage', 'memoryUsage', 'diskUsage', 'load', 'temperature', 'uptime', 'processes', 'connections'])
+    expect(keysFor('资源')).toEqual(['cpuUsage', 'gpuUsage', 'memoryUsage', 'swapUsage', 'diskUsage', 'load', 'temperature', 'processes', 'connections', 'uptime', 'uploadSpeed', 'downloadSpeed'])
     expect(keysFor('网络')).toEqual(['uploadSpeed', 'downloadSpeed', 'totalTraffic', 'trafficQuota', 'connections', 'processes', 'uptime', 'remainingTime'])
-    expect(keysFor('GPU')).toEqual(['gpuUsage', 'cpuUsage', 'memoryUsage', 'load', 'processes', 'connections', 'uptime'])
-    expect(keysFor('综合')).toEqual(['nodePrice', 'monthlyCost', 'remainingTime', 'remainingValue', 'cpuUsage', 'gpuUsage', 'memoryUsage', 'swapUsage', 'diskUsage', 'load', 'processes', 'connections', 'uploadSpeed', 'downloadSpeed', 'totalTraffic'])
+    expect(keysFor('GPU')).toEqual(['gpuUsage', 'cpuUsage', 'memoryUsage', 'load', 'temperature', 'processes', 'connections', 'uptime'])
+    expect(keysFor('综合')).toEqual(['nodePrice', 'monthlyCost', 'remainingTime', 'remainingValue', 'cpuUsage', 'gpuUsage', 'memoryUsage', 'swapUsage', 'diskUsage', 'load', 'temperature', 'processes', 'connections', 'uploadSpeed', 'downloadSpeed', 'totalTraffic'])
   })
 
   it('自定义模式的允许集合独立于「综合」预设', () => {
     const settings = detailSettings('自定义')
     settings.detailMetricCardKeys = 'uptime\ntrafficQuota\ntemperature\nnodePrice'
-    expect(resolveDetailCardKeys(settings)).toEqual(['uptime', 'trafficQuota', 'nodePrice'])
+    expect(resolveDetailCardKeys(settings)).toEqual(['uptime', 'trafficQuota', 'temperature', 'nodePrice'])
   })
 })
 

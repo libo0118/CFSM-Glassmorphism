@@ -371,6 +371,19 @@ const storageItems = computed<InfoItem[]>(() => {
   ]
 })
 
+const thermalSensors = computed(() => server.value?.sensors ?? null)
+const hasSensorsData = computed(() => {
+  const sensors = thermalSensors.value
+  if (!sensors) return false
+  return sensors.temps.length > 0 || sensors.fans.length > 0 || sensors.power.length > 0
+})
+
+function tempSeverityClass(celsius: number): string {
+  if (celsius >= 80) return 'is-danger'
+  if (celsius >= 70) return 'is-warning'
+  return 'is-ok'
+}
+
 /*
  * 网络卡的总流量块。上游按 `traffic_limit_type` 选口径并把使用率画成背景进度条；
  * CFSM 的口径字段是 `traffic_calculation_type`，含义相同。
@@ -753,6 +766,63 @@ onUnmounted(() => detail.close())
                     <span class="network-up"><AppIcon name="tabler:chevron-up" :size="12" />{{ formatDisplaySpeed(server.networkOutSpeed) }}</span>
                     <span class="network-down"><AppIcon name="tabler:chevron-down" :size="12" />{{ formatDisplaySpeed(server.networkInSpeed) }}</span>
                   </strong>
+                </div>
+              </div>
+            </article>
+
+            <article v-if="hasSensorsData && thermalSensors" class="detail-info-card detail-info-card--thermal">
+              <header><h2>温控与风扇</h2></header>
+              <div class="detail-thermal-groups">
+                <div v-if="thermalSensors.temps.length > 0" class="detail-thermal-group">
+                  <span class="detail-thermal-group__title">
+                    <AppIcon name="tabler:temperature" :size="14" />温度传感器
+                  </span>
+                  <div class="detail-thermal-pills">
+                    <div
+                      v-for="item in thermalSensors.temps"
+                      :key="item.id"
+                      class="detail-thermal-pill"
+                      :class="tempSeverityClass(item.value)"
+                    >
+                      <span class="detail-thermal-pill__name">{{ item.name }}</span>
+                      <strong class="detail-thermal-pill__value">{{ item.value.toFixed(1) }}°C</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div v-if="thermalSensors.fans.length > 0" class="detail-thermal-group">
+                  <span class="detail-thermal-group__title">
+                    <AppIcon name="tabler:wind" :size="14" />散热风扇
+                  </span>
+                  <div class="detail-thermal-pills">
+                    <div
+                      v-for="item in thermalSensors.fans"
+                      :key="item.id"
+                      class="detail-thermal-pill"
+                    >
+                      <span class="detail-thermal-pill__name">{{ item.name }}</span>
+                      <strong class="detail-thermal-pill__value">
+                        {{ Math.round(item.rpm).toLocaleString('zh-CN') }} RPM
+                        <em v-if="item.pwm !== undefined">{{ Math.round(item.pwm) }}%</em>
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div v-if="thermalSensors.power.length > 0" class="detail-thermal-group">
+                  <span class="detail-thermal-group__title">
+                    <AppIcon name="tabler:bolt" :size="14" />硬件功耗
+                  </span>
+                  <div class="detail-thermal-pills">
+                    <div
+                      v-for="item in thermalSensors.power"
+                      :key="item.id"
+                      class="detail-thermal-pill"
+                    >
+                      <span class="detail-thermal-pill__name">{{ item.name }}</span>
+                      <strong class="detail-thermal-pill__value">{{ item.watts.toFixed(1) }} W</strong>
+                    </div>
+                  </div>
                 </div>
               </div>
             </article>

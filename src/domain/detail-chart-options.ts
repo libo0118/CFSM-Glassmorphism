@@ -360,6 +360,9 @@ const INLINE_CARD_FIELDS = {
   connections: (point: HistoryPoint) => finite(point.tcpConnections) !== null || finite(point.udpConnections) !== null,
   process: (point: HistoryPoint) => finite(point.processes) !== null,
   diskIo: (point: HistoryPoint) => point.diskIo !== undefined,
+  temperature: (point: HistoryPoint) => finite(point.temperature) !== null || Boolean(point.sensors && point.sensors.temps.length > 0),
+  fan: (point: HistoryPoint) => Boolean(point.sensors && point.sensors.fans.length > 0),
+  power: (point: HistoryPoint) => Boolean(point.sensors && point.sensors.power.length > 0),
 } satisfies Record<string, (point: HistoryPoint) => boolean>
 
 export type InlineCardKey = keyof typeof INLINE_CARD_FIELDS
@@ -724,6 +727,131 @@ export function diskIoChartOption(context: LoadChartContext) {
       line({ name: '读取', data: rows.map((row) => finite(row.point?.diskIo?.readBps)), color: load.tertiary }),
       line({ name: '写入', data: rows.map((row) => finite(row.point?.diskIo?.writeBps)), color: load.quaternary }),
     ],
+  }
+}
+
+interface SensorChannel {
+  id: string
+  name: string
+}
+
+function sensorChannels(
+  rows: readonly ChartRow[],
+  selector: (point: HistoryPoint) => readonly { id: string, name: string }[],
+): SensorChannel[] {
+  const seen = new Map<string, string>()
+  for (const row of rows) {
+    if (!row.point) continue
+    for (const item of selector(row.point)) {
+      if (!seen.has(item.id)) seen.set(item.id, item.name.trim() || item.id)
+    }
+  }
+  return [...seen.entries()].map(([id, name]) => ({ id, name }))
+}
+
+/** 硬件温度曲线（多探头：CPU Tctl / CCD / dGPU / NVMe / RAM 等）。 */
+export function temperatureChartOption(context: LoadChartContext) {
+  const { load, theme, rows } = context
+  const channels = sensorChannels(rows, (point) => point.sensors?.temps ?? [])
+  const series = channels.length > 0
+    ? channels.map((channel, index) => line({
+        name: channel.name,
+        data: rows.map((row) => finite(row.point?.sensors?.temps.find((item) => item.id === channel.id)?.value)),
+        color: context.series[index % context.series.length] ?? load.primary,
+      })).filter((item) => hasValue(item.data))
+    : [line({
+        name: 'CPU 温度',
+        data: rows.map((row) => pick(row, (point) => point.temperature)),
+        color: load.primary,
+      })].filter((item) => hasValue(item.data))
+  const y = valueAxis(theme)
+  return {
+    animation: false,
+    color: series.map((item) => item.itemStyle.color),
+    tooltip: {
+      ...baseTooltip(theme),
+      formatter: axisTooltip(context, (items) => items.map((item) => (
+        tooltipLine(item.color, item.seriesName, fixed(item.value, 1, ' °C'))
+      )).join('')),
+    },
+    legend: roundLegend(theme, series.map((item) => item.name)),
+    grid: CHART_MARGIN_WITH_LEGEND,
+    xAxis: categoryAxis(rows, context.hours, theme),
+    yAxis: {
+      ...y,
+      ...axisName(theme, '温度 °C', [0, 40, 0, 0]),
+      axisLabel: { ...y.axisLabel, formatter: '{value}°C' },
+    },
+    series,
+  }
+}
+
+/** 风扇转速曲线（RPM，tooltip 同时显示各通道实时 PWM 占空比）。 */
+export function fanChartOption(context: LoadChartContext) {
+  const { load, theme, rows } = context
+  const channels = sensorChannels(rows, (point) => point.sensors?.fans ?? [])
+  const series = channels.map((channel, index) => line({
+    name: channel.name,
+    data: rows.map((row) => finite(row.point?.sensors?.fans.find((item) => item.id === channel.id)?.rpm)),
+    color: context.series[index % context.series.length] ?? load.senary,
+  })).filter((item) => hasValue(item.data))
+  const y = valueAxis(theme)
+  return {
+    animation: false,
+    color: series.map((item) => item.itemStyle.color),
+    tooltip: {
+      ...baseTooltip(theme),
+      formatter: axisTooltip(context, (items, point) => items.map((item) => {
+        const fan = point.sensors?.fans.find((entry) => (entry.name.trim() || entry.id) === item.seriesName)
+        const rpmText = item.value === null || item.value === undefined || !Number.isFinite(item.value)
+          ? '-'
+          : `${Math.round(item.value).toLocaleString('zh-CN')} RPM`
+        const pwmText = fan?.pwm !== undefined && Number.isFinite(fan.pwm) ? ` (${Math.round(fan.pwm)}%)` : ''
+        return tooltipLine(item.color, item.seriesName, `${rpmText}${pwmText}`)
+      }).join('')),
+    },
+    legend: roundLegend(theme, series.map((item) => item.name)),
+    grid: CHART_MARGIN_WITH_LEGEND,
+    xAxis: categoryAxis(rows, context.hours, theme),
+    yAxis: {
+      ...y,
+      ...axisName(theme, '转速 RPM', [0, 40, 0, 0]),
+      min: 0,
+      axisLabel: { ...y.axisLabel, formatter: (value: number) => Math.round(value).toString() },
+    },
+    series,
+  }
+}
+
+/** 硬件功耗曲线（APU PPT / dGPU PPT 等瓦数序列）。 */
+export function powerChartOption(context: LoadChartContext) {
+  const { load, theme, rows } = context
+  const channels = sensorChannels(rows, (point) => point.sensors?.power ?? [])
+  const series = channels.map((channel, index) => line({
+    name: channel.name,
+    data: rows.map((row) => finite(row.point?.sensors?.power.find((item) => item.id === channel.id)?.watts)),
+    color: context.series[index % context.series.length] ?? load.quinary,
+  })).filter((item) => hasValue(item.data))
+  const y = valueAxis(theme)
+  return {
+    animation: false,
+    color: series.map((item) => item.itemStyle.color),
+    tooltip: {
+      ...baseTooltip(theme),
+      formatter: axisTooltip(context, (items) => items.map((item) => (
+        tooltipLine(item.color, item.seriesName, fixed(item.value, 1, ' W'))
+      )).join('')),
+    },
+    legend: roundLegend(theme, series.map((item) => item.name)),
+    grid: CHART_MARGIN_WITH_LEGEND,
+    xAxis: categoryAxis(rows, context.hours, theme),
+    yAxis: {
+      ...y,
+      ...axisName(theme, '功耗 W', [0, 40, 0, 0]),
+      min: 0,
+      axisLabel: { ...y.axisLabel, formatter: '{value} W' },
+    },
+    series,
   }
 }
 

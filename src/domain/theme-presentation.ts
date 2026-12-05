@@ -63,22 +63,22 @@ export type GeneralCardKey =
 export type QuickControlKey = 'favorite' | 'totalTraffic' | 'upload' | 'download' | 'peak' | 'offline' | 'highLoad' | 'expiring'
 /*
  * 详情指标卡的 key 与顺序取自 Komari `stores/app.ts` 的 `ALL_DETAIL_METRIC_CARD_KEYS`。
- * 唯一删去的是 `temperature`：CFSM 的公开接口里没有温度——`/api/server` 不返回，
- * 历史列集合 `HISTORY_ALL_QUERY_COLUMNS` 里也没有这一列（实读服务端 `1dc0dc4`）。
- * 因此不制造一张永远显示 `-` 的卡片。
+ * 自 v1.2.1 起支持 CFSM 扩展字段 `sensors_info`，`temperature` 卡在节点上报硬件温度时显示，
+ * 没有温度数据的节点自动收起，不制造显示 `-` 的空卡片。
  */
 export type DetailCardKey =
   | 'nodePrice' | 'monthlyCost' | 'remainingTime' | 'remainingValue'
   | 'cpuUsage' | 'gpuUsage' | 'memoryUsage' | 'swapUsage' | 'diskUsage'
-  | 'load' | 'processes' | 'connections' | 'uptime'
+  | 'load' | 'temperature' | 'processes' | 'connections' | 'uptime'
   | 'uploadSpeed' | 'downloadSpeed' | 'totalTraffic' | 'trafficQuota'
 /*
- * 图表卡片 key 对应 Komari `ChartDashboardCardKey`。上游的 `gpuMemory` / `temperature`
- * 需要 CFSM 历史里没有的显存与温度列，不收；`diskIo` 是本主题独有的磁盘 IO 卡。
+ * 图表卡片 key 对应 Komari `ChartDashboardCardKey` 并扩展硬件传感器序列：
+ * `diskIo`、`temperature`、`fan`、`power` 在节点没有对应数据时自动隐藏。
  */
 export type ChartFamily =
   | 'cpu' | 'memory' | 'disk' | 'network' | 'traffic' | 'gpu'
-  | 'connections' | 'process' | 'diskIo' | 'ping' | 'pingLoss'
+  | 'connections' | 'process' | 'diskIo' | 'temperature' | 'fan' | 'power'
+  | 'ping' | 'pingLoss'
 
 /** Komari `ALL_GENERAL_CARD_KEYS` 的顺序，只去掉 CFSM 没有数据的虚拟化分布。 */
 const ALL_GENERAL_CARD_KEYS: readonly GeneralCardKey[] = [
@@ -133,50 +133,47 @@ const ALL_QUICK_CONTROL_KEYS: readonly QuickControlKey[] = [
   'download',
 ]
 
-/** Komari `ALL_DETAIL_METRIC_CARD_KEYS` 的顺序，去掉 CFSM 不提供的 `temperature`。 */
+/** Komari `ALL_DETAIL_METRIC_CARD_KEYS` 的完整顺序（含 `temperature`）。 */
 const ALL_DETAIL_CARD_KEYS: readonly DetailCardKey[] = [
   'nodePrice', 'monthlyCost', 'remainingTime', 'remainingValue',
   'cpuUsage', 'gpuUsage', 'memoryUsage', 'swapUsage', 'diskUsage',
-  'load', 'processes', 'connections', 'uptime',
+  'load', 'temperature', 'processes', 'connections', 'uptime',
   'uploadSpeed', 'downloadSpeed', 'totalTraffic', 'trafficQuota',
 ]
 
 /*
  * 逐项对应 Komari `DETAIL_METRIC_CARD_PRESETS`（finance / status / resource /
- * network / gpu / full / custom），保持同一顺序，只删去 `temperature`。
- * 上游的 `full` 本来就不含 uptime 与 trafficQuota，这里也照原样保留。
+ * network / gpu / full / custom），节点没有 `sensors_info` 时 `temperature` 自动收起。
  */
 const DETAIL_PRESETS: Record<ThemeSettings['detailMetricCardPreset'], readonly DetailCardKey[]> = {
   财务: ['nodePrice', 'monthlyCost', 'remainingTime', 'remainingValue', 'totalTraffic', 'trafficQuota', 'uptime', 'connections'],
-  状态: ['cpuUsage', 'memoryUsage', 'diskUsage', 'load', 'uptime', 'processes', 'connections'],
-  资源: ['cpuUsage', 'gpuUsage', 'memoryUsage', 'swapUsage', 'diskUsage', 'load', 'processes', 'connections', 'uptime', 'uploadSpeed', 'downloadSpeed'],
+  状态: ['cpuUsage', 'memoryUsage', 'diskUsage', 'load', 'temperature', 'uptime', 'processes', 'connections'],
+  资源: ['cpuUsage', 'gpuUsage', 'memoryUsage', 'swapUsage', 'diskUsage', 'load', 'temperature', 'processes', 'connections', 'uptime', 'uploadSpeed', 'downloadSpeed'],
   网络: ['uploadSpeed', 'downloadSpeed', 'totalTraffic', 'trafficQuota', 'connections', 'processes', 'uptime', 'remainingTime'],
-  GPU: ['gpuUsage', 'cpuUsage', 'memoryUsage', 'load', 'processes', 'connections', 'uptime'],
-  综合: ['nodePrice', 'monthlyCost', 'remainingTime', 'remainingValue', 'cpuUsage', 'gpuUsage', 'memoryUsage', 'swapUsage', 'diskUsage', 'load', 'processes', 'connections', 'uploadSpeed', 'downloadSpeed', 'totalTraffic'],
+  GPU: ['gpuUsage', 'cpuUsage', 'memoryUsage', 'load', 'temperature', 'processes', 'connections', 'uptime'],
+  综合: ['nodePrice', 'monthlyCost', 'remainingTime', 'remainingValue', 'cpuUsage', 'gpuUsage', 'memoryUsage', 'swapUsage', 'diskUsage', 'load', 'temperature', 'processes', 'connections', 'uploadSpeed', 'downloadSpeed', 'totalTraffic'],
   自定义: [],
 }
 
 /*
  * 逐项对应 Komari `CHART_DASHBOARD_PRESETS`（all / compact / resource / network /
- * gpu / latency / ops / full / custom），保持同一顺序：
- * - 删去 CFSM 历史里不存在的 `gpuMemory` 与 `temperature`；
- * - 本主题独有的 `diskIo` 追加在「默认」「资源」「运维」「完整」的末尾，
- *   节点没有磁盘 IO 数据时这张卡本来就不出现。
- * 此前这张表是按本主题旧图表拆分自拟的，「默认」里没有连接数与进程，与上游不一致。
+ * gpu / latency / ops / full / custom）：
+ * - 扩展 `diskIo` 与硬件传感器三卡（`temperature` / `fan` / `power`）；
+ * - 节点没有相应历史/实时采样时通过 `visibleLoadCards` 自动隐藏，不影响普通 VPS 节点。
  */
 const CHART_PRESETS: Record<ThemeSettings['chartDashboardPreset'], readonly ChartFamily[]> = {
-  默认: ['cpu', 'memory', 'disk', 'network', 'gpu', 'connections', 'process', 'diskIo'],
+  默认: ['cpu', 'memory', 'disk', 'network', 'gpu', 'connections', 'process', 'diskIo', 'temperature', 'fan', 'power'],
   精简: ['cpu', 'memory', 'network'],
-  资源: ['cpu', 'memory', 'disk', 'process', 'diskIo'],
+  资源: ['cpu', 'memory', 'disk', 'process', 'diskIo', 'temperature', 'power'],
   网络: ['network', 'traffic', 'connections'],
-  GPU: ['gpu', 'cpu', 'memory'],
+  GPU: ['gpu', 'cpu', 'memory', 'temperature', 'power'],
   延迟: ['ping', 'pingLoss', 'network'],
-  运维: ['cpu', 'memory', 'disk', 'network', 'connections', 'process', 'ping', 'pingLoss', 'diskIo'],
-  完整: ['cpu', 'memory', 'disk', 'network', 'traffic', 'gpu', 'connections', 'process', 'ping', 'pingLoss', 'diskIo'],
+  运维: ['cpu', 'memory', 'disk', 'network', 'connections', 'process', 'ping', 'pingLoss', 'diskIo', 'temperature', 'fan', 'power'],
+  完整: ['cpu', 'memory', 'disk', 'network', 'traffic', 'gpu', 'connections', 'process', 'ping', 'pingLoss', 'diskIo', 'temperature', 'fan', 'power'],
   自定义: [],
 }
 
-/** 上游 `CHART_DASHBOARD_LABEL_ALIASES`：自定义模板里也可以写中文名。 */
+/** 上游 `CHART_DASHBOARD_LABEL_ALIASES` + 硬件传感器中文别名。 */
 const CHART_LABEL_ALIASES: Readonly<Record<string, ChartFamily>> = {
   CPU: 'cpu',
   内存: 'memory',
@@ -189,6 +186,9 @@ const CHART_LABEL_ALIASES: Readonly<Record<string, ChartFamily>> = {
   延迟: 'ping',
   丢包: 'pingLoss',
   磁盘IO: 'diskIo',
+  温度: 'temperature',
+  风扇: 'fan',
+  功耗: 'power',
 }
 
 function selectedKeys<T extends string>(preset: readonly T[], custom: string, allowed: ReadonlySet<string>): T[] {
@@ -952,6 +952,24 @@ export function buildDetailCards(
     swapUsage: swapPercent === null ? null : card('swapUsage', 'icon-park-outline:switch', '交换内存', swapPercent.toFixed(1), '%', `${formatDisplayMebibytes(server.swapUsed)} / ${formatDisplayMebibytes(server.swapTotal)}`),
     diskUsage: diskPercent === null ? null : card('diskUsage', 'tabler:server-2', '硬盘使用率', diskPercent.toFixed(1), '%', `${formatDisplayMebibytes(server.diskUsed)} / ${formatDisplayMebibytes(server.diskTotal)}`),
     load: server.load1 === null ? null : card('load', 'tabler:chart-line', '系统负载', formatLoad(server.load1), '1m', `5m ${formatLoad(server.load5)} / 15m ${formatLoad(server.load15)}`),
+    temperature: (() => {
+      const sensors = server.sensors
+      const cpuTemp = sensors?.cpuTemp ?? null
+      if (cpuTemp === null) return null
+      const tone = cpuTemp >= 80 ? 'danger' : cpuTemp >= 70 ? 'warning' : 'ok'
+      const hintParts: string[] = []
+      if (sensors && sensors.temps.length > 0) {
+        hintParts.push(sensors.temps.map((item) => `${item.name} ${item.value.toFixed(1)}°C`).join(' · '))
+      }
+      if (sensors && sensors.fans.length > 0) {
+        const maxFan = Math.max(...sensors.fans.map((item) => item.rpm))
+        hintParts.push(`风扇最高 ${Math.round(maxFan)} RPM`)
+      }
+      if (sensors && sensors.power.length > 0) {
+        hintParts.push(sensors.power.map((item) => `${item.name} ${item.watts.toFixed(1)}W`).join(' · '))
+      }
+      return { ...card('temperature', 'tabler:temperature', 'CPU 温度', cpuTemp.toFixed(1), '°C', hintParts.join('\n')), tone }
+    })(),
     processes: server.processes === null ? null : card('processes', 'tabler:list-numbers', '进程数', formatCount(server.processes)),
     connections: server.tcpConnections === null && server.udpConnections === null ? null : card('connections', 'tabler:plug-connected', '连接数', formatCount((server.tcpConnections ?? 0) + (server.udpConnections ?? 0)), '', `TCP ${formatCount(server.tcpConnections)} / UDP ${formatCount(server.udpConnections)}`),
     uptime: server.bootTime === null ? null : card('uptime', 'tabler:clock-up', '运行时间', formatDetailUptime(server.bootTime, now)),

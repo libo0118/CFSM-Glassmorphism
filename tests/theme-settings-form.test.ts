@@ -323,10 +323,10 @@ describe('list metadata copy', () => {
  * 说成「详情接口不返回」会让人去历史里找。
  */
 describe('temperature copy', () => {
-  it('说明写明详情接口与历史里都没有温度', () => {
+  it('说明写明 temperature 依赖 sensors_info 并在缺失时自动收起', () => {
     const field = THEME_FORM_FIELDS.find((item) => item.key === 'detailMetricCardKeys')
     const note = field?.note ?? ''
-    expect(note).toContain('历史列')
-    expect(note).not.toBe('temperature 需要 CFSM 详情接口不返回的温度字段；缺数据的卡片会自动收起，不显示为 0。')
+    expect(note).toContain('sensors_info')
+    expect(note).toContain('自动收起')
   })
 })

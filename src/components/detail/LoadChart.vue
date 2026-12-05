@@ -14,14 +14,17 @@ import {
   cpuChartOption,
   diskChartOption,
   diskIoChartOption,
+  fanChartOption,
   gpuAverage,
   gpuChartOption,
   latestPoint,
   loadChartHours,
   memoryChartOption,
   networkChartOption,
+  powerChartOption,
   probeSeries,
   processChartOption,
+  temperatureChartOption,
   trafficSeries,
   visibleLoadCards,
   type LoadChartContext,
@@ -137,6 +140,9 @@ const gpuOption = computed(() => gpuChartOption(context.value))
 const connectionsOption = computed(() => connectionsChartOption(context.value))
 const processOption = computed(() => processChartOption(context.value))
 const diskIoOption = computed(() => diskIoChartOption(context.value))
+const temperatureOption = computed(() => temperatureChartOption(context.value))
+const fanOption = computed(() => fanChartOption(context.value))
+const powerOption = computed(() => powerChartOption(context.value))
 
 /*
  * 卡片头部右侧的最新值。上游取图表最后一条记录（`latestStatus`），
@@ -164,6 +170,21 @@ const header = computed(() => {
     processes: typeof point?.processes === 'number' ? String(point.processes) : '-',
     diskRead: point?.diskIo ? formatDisplaySpeedSplit(point.diskIo.readBps) : null,
     diskWrite: point?.diskIo ? formatDisplaySpeedSplit(point.diskIo.writeBps) : null,
+    cpuTemp: (() => {
+      const value = point?.sensors?.cpuTemp ?? point?.temperature ?? current?.sensors?.cpuTemp ?? null
+      return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(1) : null
+    })(),
+    maxFanRpm: (() => {
+      const fans = point?.sensors?.fans ?? current?.sensors?.fans ?? []
+      if (fans.length === 0) return null
+      return Math.round(Math.max(...fans.map((item) => item.rpm))).toLocaleString('zh-CN')
+    })(),
+    powerSummary: (() => {
+      const rails = point?.sensors?.power ?? current?.sensors?.power ?? []
+      if (rails.length === 0) return null
+      const total = rails.reduce((sum, item) => sum + item.watts, 0)
+      return total.toFixed(1)
+    })(),
   }
 })
 
@@ -369,6 +390,60 @@ function retry(): void {
           <div class="metric-chart-card__body">
             <div class="metric-chart-card__chart">
               <VChart :option="diskIoOption" autoresize />
+            </div>
+          </div>
+        </article>
+
+        <article v-if="enabled('temperature')" class="metric-chart-card" data-load-chart-card="temperature" :style="orderStyle('temperature')">
+          <header class="metric-chart-card__header">
+            <MetricChartHeader title="硬件温度" icon="tabler:temperature" tone="rose">
+              <div class="metric-chart-value metric-chart-value--tight">
+                <template v-if="header.cpuTemp !== null">
+                  <span>{{ header.cpuTemp }}</span><span>°C</span>
+                </template>
+                <span v-else>-</span>
+              </div>
+            </MetricChartHeader>
+          </header>
+          <div class="metric-chart-card__body">
+            <div class="metric-chart-card__chart">
+              <VChart :option="temperatureOption" autoresize />
+            </div>
+          </div>
+        </article>
+
+        <article v-if="enabled('fan')" class="metric-chart-card" data-load-chart-card="fan" :style="orderStyle('fan')">
+          <header class="metric-chart-card__header">
+            <MetricChartHeader title="风扇转速" icon="tabler:wind" tone="cyan">
+              <div class="metric-chart-value">
+                <template v-if="header.maxFanRpm !== null">
+                  <span>{{ header.maxFanRpm }}</span><span>RPM</span>
+                </template>
+                <span v-else>-</span>
+              </div>
+            </MetricChartHeader>
+          </header>
+          <div class="metric-chart-card__body">
+            <div class="metric-chart-card__chart">
+              <VChart :option="fanOption" autoresize />
+            </div>
+          </div>
+        </article>
+
+        <article v-if="enabled('power')" class="metric-chart-card" data-load-chart-card="power" :style="orderStyle('power')">
+          <header class="metric-chart-card__header">
+            <MetricChartHeader title="硬件功耗" icon="tabler:bolt" tone="amber">
+              <div class="metric-chart-value metric-chart-value--tight">
+                <template v-if="header.powerSummary !== null">
+                  <span>{{ header.powerSummary }}</span><span>W</span>
+                </template>
+                <span v-else>-</span>
+              </div>
+            </MetricChartHeader>
+          </header>
+          <div class="metric-chart-card__body">
+            <div class="metric-chart-card__chart">
+              <VChart :option="powerOption" autoresize />
             </div>
           </div>
         </article>

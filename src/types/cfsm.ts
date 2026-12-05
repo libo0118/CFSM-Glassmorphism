@@ -43,6 +43,32 @@ export interface GpuMetrics {
   utilization: NullableNumber
 }
 
+export interface SensorTemp {
+  id: string
+  name: string
+  value: number
+}
+
+export interface SensorFan {
+  id: string
+  name: string
+  rpm: number
+  pwm?: number
+}
+
+export interface SensorPower {
+  id: string
+  name: string
+  watts: number
+}
+
+export interface SensorsInfo {
+  cpuTemp: NullableNumber
+  temps: SensorTemp[]
+  fans: SensorFan[]
+  power: SensorPower[]
+}
+
 export interface ServerSystemConfig {
   showPrice?: boolean
   showExpire?: boolean
@@ -120,6 +146,7 @@ export interface CfsmServer {
   cpuCores: NullableNumber
   cpuInfo: string | null
   gpus: GpuMetrics[]
+  sensors?: SensorsInfo
   architecture: string | null
   operatingSystem: string | null
   kernelVersion: string | null
@@ -203,6 +230,7 @@ export interface HistoryPoint {
   load5: NullableNumber
   load15: NullableNumber
   temperature: NullableNumber
+  sensors?: SensorsInfo
   latency: ProbeValues
   packetLoss: ProbeValues
   diskIo?: DiskIoMetrics
